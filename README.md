@@ -40,7 +40,8 @@ The two concepts demonstrated are **MLP regression** and **feature engineering**
 | `dashboard.html` | HTML dashboard (open in a browser and choose the `dashboard_data` folder) |
 | `final_mlp.keras`, `final_artifacts.joblib` | saved final model (seed 42) and its scalers and settings |
 | `*.png`, `epoch_curves.csv`, `feature_ladder.csv`, `model_df_aotizhongxin.csv` | figures and tables used in the report |
-| `docs/` | project report (docx), presentation (pptx), `findings.md` (full lab log), data dictionary |
+| `Forecasting Beijing PM2.5 ... .docx` and `.pptx` | project report and presentation (in the repository root) |
+| `findings.md` | full lab log of every step, check and decision |
 
 ## How to run
 
