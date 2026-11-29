@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beijing PM2.5, one hour ahead: MLP dashboard</title>
+<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--bg:#eef2f3;--card:#fff;--ink:#17252a;--mut:#5b6b72;--line:#d5dde0;--mlp:#1b7f79;--per:#9aa5b1;--lin:#c98b3d}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Public Sans',system-ui,Segoe UI,Arial,sans-serif}
+header{padding:22px 28px 10px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between}
+h1{font-size:25px;margin:0;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--mut);max-width:640px}
+.load{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:13px}
+#msg{display:block;color:var(--mut);margin-top:4px}
+nav{display:flex;gap:6px;padding:0 28px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+nav button{border:0;background:none;padding:10px 14px;font:600 14px inherit;font-family:inherit;color:var(--mut);cursor:pointer;border-bottom:3px solid transparent}
+nav button.on{color:var(--ink);border-color:var(--mlp)}
+main{padding:20px 28px 40px;max-width:1180px}
+.pg{display:none}.pg.on{display:block}
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:16px}
+.kpi b{display:block;font-size:30px;letter-spacing:-.02em}
+.kpi span{color:var(--mut);font-size:13px}
+h2{font-size:17px;margin:0 0 8px}
+.cv{position:relative;height:300px}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 9px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}
+.wrap{overflow-x:auto}
+.win{color:#15714b;font-weight:600}.tie{color:#8a6d00;font-weight:600}.lose{color:#b3261e;font-weight:600}
+small,.note{color:var(--mut);font-size:12.5px}
+select{font:inherit;padding:4px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+.ctl{display:flex;gap:12px;align-items:center;margin-bottom:10px;flex-wrap:wrap}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12.5px;margin:6px 0}
+.leg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:stretch}.step{flex:1;min-width:150px;background:#f4f8f8;border:1px solid var(--line);border-radius:8px;padding:10px}
+.step b{display:block;font-size:14px}.step span{font-size:12.5px;color:var(--mut)}.arr{align-self:center;color:var(--mut);font-size:22px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.chips span{background:#e3efee;border-radius:14px;padding:3px 12px;font-size:13px}
+.kv td:first-child{color:var(--mut);width:42%}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Beijing PM2.5, one hour ahead</h1>
+    <p>MLP regression with engineered features, station Aotizhongxin (UCI Beijing Multi-Site Air Quality). Static snapshot of the test year, March 2016 to February 2017.</p>
+  </div>
+  <div class="load">
+    <label>Select the <b>dashboard_data</b> folder: <input type="file" id="pick" webkitdirectory multiple></label>
+    <span id="msg">Nothing loaded yet. The files are read in your browser and are not uploaded anywhere.</span>
+  </div>
+</header>
+<nav>
+  <button class="on" data-t="ov">Overview</button>
+  <button data-t="da">Data and model</button>
+  <button data-t="ex">Experiments</button>
+  <button data-t="fc">Forecast explorer</button>
+</nav>
+<main>
+<section class="pg on" id="ov">
+  <div class="ctl"><label>Split <select id="osplit"><option value="test">test</option><option value="val">validation</option></select></label></div>
+  <div class="row" id="kpis"></div>
+  <div class="card"><h2>Model comparison</h2><div class="wrap"><table id="cmp"></table></div>
+    <p class="note">A gap smaller than 2 standard deviations over the 5 seeds counts as a tie; ties are not wins. Hard hours are hours with PM2.5 of 190 or more (the training 90th percentile).</p></div>
+  <div class="two">
+    <div class="card"><h2>Error by model (µg/m³)</h2><div class="cv"><canvas id="c1"></canvas></div></div>
+    <div class="card"><h2>Final model training curve (seed 42)</h2><div class="cv"><canvas id="c0"></canvas></div><p class="note" id="bestep"></p></div>
+  </div>
+  <div class="card"><h2>AQI category accuracy</h2><div class="wrap"><table id="cat"></table></div>
+    <p class="note">China HJ 633-2012 PM2.5 breakpoints (24 h values applied to single hours, an approximation). Accuracy of the three models is a tie within seed spread (findings section 32).</p></div>
+</section>
+
+<section class="pg" id="da">
+  <div class="card"><h2>From raw file to model input</h2><div class="flow" id="flow"></div>
+    <div class="chips"><span>Train: Mar 2013 – Feb 2015 (16,823 rows)</span><span>Validation: Mar 2015 – Feb 2016 (8,417 rows)</span><span>Test: Mar 2016 – Feb 2017 (8,450 rows)</span></div></div>
+  <div class="two">
+    <div class="card"><h2>Why 1,374 of 35,064 rows are dropped</h2><div class="cv"><canvas id="c6"></canvas></div><p class="note" id="dropnote"></p></div>
+    <div class="card"><h2>24 input features, by group added</h2><div class="cv"><canvas id="c7"></canvas></div><p class="note" id="featnote"></p></div>
+  </div>
+  <div class="two">
+    <div class="card"><h2>MLP architecture</h2><svg id="arch" viewBox="0 0 540 215" style="width:100%;max-width:560px"></svg><p class="note">Circles are a sample of the units in each layer.</p></div>
+    <div class="card"><h2>Model settings</h2><table class="kv">
+      <tr><td>Layers</td><td>24 → 64 → 32 → 1 (3,713 parameters)</td></tr><tr><td>Activation</td><td>ReLU</td></tr>
+      <tr><td>Target</td><td>change in PM2.5 over the next hour, added back to the current value</td></tr>
+      <tr><td>Loss</td><td>Huber (delta 1.0)</td></tr><tr><td>Optimiser</td><td>Adam, learning rate 0.01, batch 256</td></tr>
+      <tr><td>Stopping</td><td>early stopping on validation loss, patience 10</td></tr><tr><td>Seeds</td><td>5 (42 to 46); results are mean ± std</td></tr></table>
+      <p class="note">The test numbers were seen during the experiments; every choice was made on validation.</p></div>
+  </div>
+  <div class="card"><h2>Drop-reason table (per split)</h2><div class="wrap"><table id="funnel"></table></div></div>
+</section>
+
+<section class="pg" id="ex">
+  <div class="card"><h2>Experiments</h2>
+    <div class="ctl"><label>Group <select id="egroup"></select></label><label>Split <select id="esplit"><option value="val">validation</option><option value="test">test</option></select></label></div>
+    <div class="cv"><canvas id="c2"></canvas></div>
+    <p class="note">Bars show MAE averaged over seeds; the axis does not start at zero. Read the table for the spread.</p>
+    <div class="wrap"><table id="etab"></table></div></div>
+  <div class="two">
+    <div class="card"><h2>Epochs without early stopping</h2><div class="cv"><canvas id="c3"></canvas></div><p class="note" id="epnote"></p></div>
+    <div class="card"><h2>Error vs epochs (no early stopping)</h2><div class="cv"><canvas id="c8"></canvas></div><p class="note">Mean of the seeds; MAE in µg/m³.</p></div>
+    <div class="card"><h2>Feature ladder (validation MAE)</h2><div class="cv"><canvas id="c4"></canvas></div><p class="note">Each rung adds one feature group. Lags are the only clearly detectable step.</p></div>
+  </div>
+</section>
+
+<section class="pg" id="fc">
+  <div class="card"><h2 id="ftitle">Actual and predicted PM2.5</h2>
+    <div class="ctl"><label>Month <select id="fmonth"></select></label><label>Day <select id="fday"></select></label><span class="note" id="fstat"></span></div>
+    <div class="leg" id="aqileg"></div>
+    <div class="cv" style="height:340px"><canvas id="c5"></canvas></div>
+    <p class="note" id="fnote"></p></div>
+  <div class="two">
+    <div class="card"><h2>MAE by month and model</h2><p class="note">MLP column = average of the 5 seeds’ predictions.</p><div class="wrap"><table id="mon"></table></div></div>
+    <div class="card"><h2>Confusion matrix (MLP seed 42, test)</h2><div class="wrap"><table id="cm"></table></div><p class="note" id="cmnote"></p></div>
+  </div>
+</section>
+</main>
+
+<script>
+const $=s=>document.querySelector(s), D={}, CH={};
+const C={p:'#9aa5b1',l:'#c98b3d',m:'#1b7f79'};
+const AQI={Excellent:'#3a9d5d',Good:'#e0b400',Light:'#e8832a',Moderate:'#d64545',Heavy:'#8e44ad',Severe:'#6b1f2a'};
+const MN=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmt=(v,d=2)=>Number(v).toFixed(d);
+const ML=['January','February','March','April','May','June','July','August','September','October','November','December'];
+function PD(s){s=String(s);let m=s.match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)/);
+  if(m)return new Date(+m[1],m[2]-1,+m[3],+m[4],+m[5]);
+  m=s.match(/^(\d{1,2})[-\/](\d{1,2})[-\/](\d{4})[ T](\d{1,2}):(\d\d)/);   // day-month-year, as Excel re-saves it
+  return m?new Date(+m[3],m[2]-1,+m[1],+m[4],+m[5]):new Date(NaN)}
+Chart.defaults.font.family="'Public Sans',system-ui,sans-serif";
+Chart.defaults.maintainAspectRatio=false;
+
+function parseCSV(t){
+  const r=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c=='"')q=true;
+    else if(c==','){row.push(f);f=''}
+    else if(c=='\n'||c=='\r'){if(c=='\r'&&t[i+1]=='\n')i++;row.push(f);r.push(row);row=[];f=''}
+    else f+=c}
+  if(f!==''||row.length){row.push(f);r.push(row)}
+  const h=r.shift();
+  return r.filter(x=>x.length==h.length).map(x=>Object.fromEntries(h.map((k,i)=>[k,(x[i]===''||isNaN(+x[i]))?x[i]:+x[i]])));
+}
+function chart(id,cfg){CH[id]&&CH[id].destroy();CH[id]=new Chart($('#'+id),cfg)}
+function tbl(rows){
+  if(!rows.length)return'';
+  const k=Object.keys(rows[0]);
+  return '<tr>'+k.map(x=>`<th>${x||'reason'}</th>`).join('')+'</tr>'+
+    rows.map(r=>'<tr>'+k.map(x=>`<td>${typeof r[x]=='number'&&!Number.isInteger(r[x])?fmt(r[x],3):r[x]}</td>`).join('')+'</tr>').join('');
+}
+
+/* ---------- Overview ---------- */
+function overview(){
+  const s=$('#osplit').value, M=D.metrics.filter(r=>r.split==s), g=n=>M.find(r=>r.model==n);
+  const P=g('persistence'),L=g('linear regression'),A=g('MLP final (mean of 5)'),S=g('MLP final (std of 5)');
+  const cat=D.cat.find(r=>r.split==s&&r.model=='MLP final');
+  $('#kpis').innerHTML=[['MAE',fmt(A.MAE,2)+' ± '+fmt(S.MAE,2),'µg/m³, MLP, '+s],['RMSE',fmt(A.RMSE,2)+' ± '+fmt(S.RMSE,2),'µg/m³, MLP, '+s],
+    ['R²',fmt(A.R2,3),'MLP, '+s],['Category accuracy',fmt(cat.accuracy,3),'MLP, '+s]]
+    .map(x=>`<div class="card kpi"><span>${x[0]}</span><b>${x[1]}</b><span>${x[2]}</span></div>`).join('');
+  let h='<tr><th>Metric</th><th>Persistence</th><th>Linear regression</th><th>MLP, mean ± std of 5 seeds</th><th>Verdict vs best baseline</th></tr>';
+  ['MAE','RMSE','R2','MAE_hard','RMSE_hard'].forEach(k=>{
+    const low=k!='R2', best=low?(P[k]<L[k]?P:L):(P[k]>L[k]?P:L), bn=best===P?'persistence':'linear';
+    const worse=low?A[k]-best[k]:best[k]-A[k];
+    let v=Math.abs(worse)<2*S[k]?'TIE':(worse<0?'MLP better':'MLP worse');
+    if(v=='MLP better'&&k=='R2'&&Math.abs(worse)<0.005)v+=' (marginal)';
+    const pct=(A[k]/best[k]-1)*100;
+    h+=`<tr><td>${k}</td><td>${fmt(P[k],3)}</td><td>${fmt(L[k],3)}</td><td><b>${fmt(A[k],3)}</b> ± ${fmt(S[k],3)}</td>
+      <td class="${v.startsWith('MLP better')?'win':v=='TIE'?'tie':'lose'}">${v} <small>(${pct>0?'+':''}${fmt(pct,1)}% vs ${bn})</small></td></tr>`});
+  $('#cmp').innerHTML=h;
+  chart('c1',{type:'bar',data:{labels:['MAE','RMSE'],datasets:[
+    {label:'Persistence',data:[P.MAE,P.RMSE],backgroundColor:C.p},
+    {label:'Linear regression',data:[L.MAE,L.RMSE],backgroundColor:C.l},
+    {label:'MLP (mean of 5)',data:[A.MAE,A.RMSE],backgroundColor:C.m}]},options:{scales:{y:{beginAtZero:true}}}});
+  const e=D.loss.map(r=>r.epoch), vl=D.loss.map(r=>r.val_loss), b=vl.indexOf(Math.min(...vl));
+  chart('c0',{type:'line',data:{labels:e,datasets:[{label:'train',data:D.loss.map(r=>r.loss),borderColor:C.p,pointRadius:2},
+    {label:'validation',data:vl,borderColor:C.m,pointRadius:2}]},options:{scales:{x:{title:{display:true,text:'epoch'}},y:{title:{display:true,text:'Huber loss (scaled change target)'}}}}});
+  $('#bestep').textContent=`Lowest validation loss at epoch ${e[b]}; training stopped after ${e.length} epochs (early stopping, patience 10).`;
+  $('#cat').innerHTML=tbl(D.cat.filter(r=>r.split==s).map(r=>({model:r.model,accuracy:r.accuracy,macro_F1:r.macro_F1,off_by_2plus:r.off_by_2plus})));
+}
+
+/* ---------- Data ---------- */
+function data(){
+  $('#funnel').innerHTML=tbl(D.funnel);
+  $('#flow').innerHTML=[['Raw hourly file','35,064 rows, 12 weather and pollutant columns'],['Fill short gaps','2,377 cells filled; longer gaps stay missing'],
+    ['Engineer features','lags 1, 3, 24 h; hour, month, wind direction'],['Drop unusable rows','33,690 usable rows'],
+    ['Median fill, flags, scaling','scaler fitted on the training split only'],['MLP','24-64-32-1, predicts the change in PM2.5']]
+    .map(x=>`<div class="step"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('<div class="arr">›</div>');
+  const dr=[['A  all pollutants missing',637],['B  PM2.5 missing at t',151],['Start, end, boundary hours',27],['C  target missing',23],['D  lag missing',300],['E  target was imputed',236]];
+  const sum=dr.reduce((a,x)=>a+x[1],0);
+  chart('c6',{type:'bar',data:{labels:dr.map(x=>x[0]),datasets:[{data:dr.map(x=>x[1]),backgroundColor:C.m}]},options:{indexAxis:'y',plugins:{legend:{display:false}}}});
+  $('#dropnote').textContent=`Sum ${sum} ${sum==35064-33690?'= 35,064 − 33,690 (matches)':'does NOT match 35,064 − 33,690'}. First listed reason wins (findings sections 20 and 23).`;
+  const ml=D.lad.filter(r=>r.model=='MLP'&&r.split=='val');
+  chart('c7',{type:'bar',data:{labels:ml.map(r=>r.rung),datasets:[{data:ml.map((r,i)=>r.n_features-(i?ml[i-1].n_features:0)),backgroundColor:C.l}]},options:{indexAxis:'y',plugins:{legend:{display:false}}}});
+  $('#featnote').textContent=`Total ${ml[ml.length-1].n_features} features. Bars show how many features each step adds.`;
+  const L=[5,6,5,1],X=[60,200,340,480],lab=['Input: 24','Hidden 1: 64, ReLU','Hidden 2: 32, ReLU','Output: 1'];
+  const pos=L.map((n,i)=>Array.from({length:n},(_,j)=>[X[i],100+(j-(n-1)/2)*34]));let g='';
+  for(let i=0;i<3;i++)pos[i].forEach(a=>pos[i+1].forEach(b=>g+=`<line x1="${a[0]}" y1="${a[1]}" x2="${b[0]}" y2="${b[1]}" stroke="#b9c6cb" stroke-width=".7"/>`));
+  pos.forEach(p=>p.forEach(a=>g+=`<circle cx="${a[0]}" cy="${a[1]}" r="9" fill="#1b7f79"/>`));
+  lab.forEach((t,i)=>g+=`<text x="${X[i]}" y="200" text-anchor="middle" font-size="12" fill="#17252a">${t}</text>`);
+  $('#arch').innerHTML=g;
+}
+
+/* ---------- Experiments ---------- */
+const SHOW=['learning_rate','layers','activation','control','ablations','ladder_mlp','ladder_linear'];
+function exps(){
+  const g=$('#egroup').value,s=$('#esplit').value,R=D.exp.filter(r=>r.group==g&&r.split==s);
+  const m=R.map(r=>r.MAE_mean),B=R[m.indexOf(Math.min(...m))];
+  chart('c2',{type:'bar',data:{labels:R.map(r=>r.model),datasets:[{label:'MAE',data:m,backgroundColor:C.m}]},
+    options:{plugins:{legend:{display:false}},scales:{y:{min:Math.floor(Math.min(...m)-0.5)}}}});
+  const vd=r=>{if(r===B)return['lowest MAE','win'];const gap=r.MAE_mean-B.MAE_mean;return gap<2*Math.max(r.MAE_std,B.MAE_std)?[`TIE (+${fmt(gap,3)})`,'tie']:[`REAL (+${fmt(gap,3)})`,'lose']};
+  $('#etab').innerHTML='<tr><th>Model</th><th>Seeds</th><th>Epochs run</th><th>MAE</th><th>RMSE</th><th>MAE hard</th><th>RMSE hard</th><th>MAE vs lowest</th></tr>'+
+    R.map(r=>{const v=vd(r);return `<tr><td>${r.model}</td><td>${r.n_seeds}</td><td>${fmt(r.epochs_mean,1)}</td>`+
+      ['MAE','RMSE','MAE_hard','RMSE_hard'].map(k=>`<td>${fmt(r[k+'_mean'],3)} ± ${fmt(r[k+'_std'],3)}</td>`).join('')+`<td class="${v[1]}">${v[0]}</td></tr>`}).join('');
+  const ev=D.ep.filter(r=>r.split=='val'),et=D.ep.filter(r=>r.split=='test'),ep=[...new Set(ev.map(r=>r.epoch))].sort((a,b)=>a-b);
+  const mb=(rows,k)=>ep.map(e=>{const x=rows.filter(r=>r.epoch==e);return x.reduce((a,r)=>a+r[k],0)/x.length});
+  const tl=mb(ev,'train_loss'),vl=mb(ev,'val_loss'),bi=vl.indexOf(Math.min(...vl));
+  chart('c3',{type:'line',data:{labels:ep,datasets:[{label:'train loss',data:tl,borderColor:C.p,pointRadius:0},{label:'validation loss',data:vl,borderColor:C.m,pointRadius:0}]},
+    options:{scales:{x:{title:{display:true,text:'epoch (no early stopping)'}}}}});
+  $('#epnote').textContent=`Mean of ${new Set(ev.map(r=>r.seed)).size} seeds. Validation loss is lowest at epoch ${ep[bi]} and rises afterwards while training loss keeps falling: overfitting, so early stopping is needed.`;
+  chart('c8',{type:'line',data:{labels:ep,datasets:[{label:'validation MAE',data:mb(ev,'MAE'),borderColor:C.m,pointRadius:0},{label:'test MAE',data:mb(et,'MAE'),borderColor:C.l,pointRadius:0}]},
+    options:{scales:{x:{title:{display:true,text:'epoch'}},y:{title:{display:true,text:'MAE (µg/m³)'}}}}});
+  const lad=n=>D.lad.filter(r=>r.model==n&&r.split=='val'),ml=lad('MLP'),ln=lad('Linear control');
+  chart('c4',{type:'line',data:{labels:ml.map(r=>r.rung),datasets:[{label:'MLP',data:ml.map(r=>r.MAE),borderColor:C.m,pointRadius:4},
+    {label:'Linear control',data:ln.map(r=>r.MAE),borderColor:C.l,pointRadius:4}]},options:{scales:{y:{title:{display:true,text:'validation MAE'}}}}});
+}
+
+/* ---------- Forecast explorer ---------- */
+function forecast(){
+  const v=$('#fmonth').value,dv=$('#fday').value,R=D.pred.filter(r=>v=='all'||((r._d.getFullYear()+'-'+(r._d.getMonth()+1))==v&&(dv=='all'||r._d.getDate()==+dv)));
+  $('#ftitle').textContent='Actual and predicted PM2.5, '+(v=='all'?'March 2016 to February 2017':(dv!='all'?dv+' ':'')+$('#fmonth').selectedOptions[0].text);
+  const lab=R.map(r=>{const d=r._d,hh=String(d.getHours()).padStart(2,'0')+':00';
+    return v=='all'?`${d.getDate()} ${MN[d.getMonth()]} ${String(d.getFullYear()).slice(2)}`:(dv!='all'?hh:`${d.getDate()} ${MN[d.getMonth()]}, ${hh}`)});
+  const mae=k=>R.reduce((a,r)=>a+Math.abs(r[k]-r.actual),0)/R.length;
+  $('#fstat').textContent=`${R.length.toLocaleString()} hours. MAE: persistence ${fmt(mae('persistence'))}, linear ${fmt(mae('linear'))}, MLP seed 42 ${fmt(mae('mlp_seed42'))}, MLP 5-seed average ${fmt(mae('mlp_mean5'))}`;
+  const A=D.metrics.find(r=>r.split=='test'&&r.model=='MLP final (mean of 5)');
+  $('#fnote').textContent=`Actual line coloured by AQI category; teal line = MLP seed 42 (the saved model). Each point is the PM2.5 one hour after the time shown. Averaging the predictions of 5 seeds scores better than the per-seed mean of ${fmt(A.MAE,3)} used on the Overview, because averaging reduces variance.`;
+  chart('c5',{type:'line',data:{labels:lab,datasets:[
+    {label:'actual',data:R.map(r=>r.actual),borderWidth:2,pointRadius:0,borderColor:'#333',segment:{borderColor:c=>AQI[R[c.p0DataIndex].cat_actual]}},
+    {label:'MLP seed 42',data:R.map(r=>r.mlp_seed42),borderColor:C.m,borderWidth:1.3,pointRadius:0,borderDash:[4,3]},
+    {label:'persistence',data:R.map(r=>r.persistence),borderColor:C.p,borderWidth:.8,pointRadius:0}]},
+    options:{interaction:{mode:'index',intersect:false},scales:{x:{ticks:{maxTicksLimit:10}},y:{min:0,title:{display:true,text:'PM2.5 (µg/m³)'}}}}});
+  const mm=D.mon.slice().sort((a,b)=>a.order-b.order),mx=Math.max(...mm.map(r=>Math.max(r.persistence,r.linear,r.mlp_mean5)));
+  const cell=x=>`<td style="background:rgba(27,127,121,${(x/mx*.55).toFixed(2)})">${fmt(x,2)}</td>`;
+  $('#mon').innerHTML='<tr><th>Month</th><th>Persistence</th><th>Linear</th><th>MLP (5-seed avg)</th></tr>'+
+    mm.map(r=>`<tr><td>${MN[r.month-1]} ${r.month>=3?2016:2017}</td>${cell(r.persistence)}${cell(r.linear)}${cell(r.mlp_mean5)}</tr>`).join('');
+  const cats=Object.keys(D.cm[0]).slice(1);let tot=0,ok=0;
+  $('#cm').innerHTML='<tr><th>actual \\ predicted</th>'+cats.map(c=>`<th>${c}</th>`).join('')+'</tr>'+
+    D.cm.map((r,i)=>{const sum=cats.reduce((a,c)=>a+r[c],0);
+      return `<tr><td>${r['']}</td>`+cats.map((c,j)=>{tot+=r[c];if(i==j)ok+=r[c];const p=sum?r[c]/sum:0;
+        return `<td style="background:rgba(27,127,121,${(p*.8).toFixed(2)});color:${p>.5?'#fff':'inherit'}">${r[c]}<br><small style="color:inherit">${(p*100).toFixed(0)}%</small></td>`}).join('')+'</tr>'}).join('');
+  $('#cmnote').textContent=`${ok.toLocaleString()} of ${tot.toLocaleString()} hours in the right category (${(ok/tot*100).toFixed(1)}%). Rows are actual categories; shading is the row share.`;
+}
+
+function fillDays(){
+  const v=$('#fmonth').value,sel=$('#fday'),days=new Map();
+  if(v!='all')D.pred.forEach(r=>{if((r._d.getFullYear()+'-'+(r._d.getMonth()+1))==v){const k=r._d.getDate();days.set(k,(days.get(k)||0)+1)}});
+  sel.innerHTML='<option value="all">'+(v=='all'?'(pick a month)':'Whole month')+'</option>'+
+    [...days.entries()].sort((a,b)=>a[0]-b[0]).map(([d,n])=>`<option value="${d}">${d}${n<24?` (${n} h)`:''}</option>`).join('');
+  sel.disabled=v=='all';
+}
+/* ---------- Wiring ---------- */
+const R={ov:overview,da:data,ex:exps,fc:forecast};
+let cur='ov',ready=false;
+function show(t){cur=t;document.querySelectorAll('.pg').forEach(p=>p.classList.toggle('on',p.id==t));
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.t==t));if(ready)R[t]()}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+['osplit'].forEach(i=>$('#'+i).onchange=overview);
+['egroup','esplit'].forEach(i=>$('#'+i).onchange=exps);
+$('#fmonth').onchange=()=>{fillDays();forecast()};$('#fday').onchange=forecast;
+document.addEventListener('keydown',e=>{if(e.target.tagName=='SELECT')return;const t=['ov','da','ex','fc'],i=t.indexOf(cur);
+  if(e.key=='ArrowRight')show(t[Math.min(i+1,3)]);if(e.key=='ArrowLeft')show(t[Math.max(i-1,0)])});
+$('#aqileg').innerHTML=Object.entries(AQI).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join('');
+
+$('#pick').addEventListener('change',async e=>{
+  const files=[...e.target.files];
+  const want={metrics:'metrics_final.csv',cat:'category_scores_final.csv',funnel:'row_funnel.csv',exp:'all_experiments.csv',ep:'epoch_curves.csv',
+    lad:'feature_ladder.csv',pred:'test_predictions.csv',mon:'monthly_mae_test.csv',cm:'confusion_matrix_test.csv',loss:'loss_curve_final.csv'};
+  const miss=[];
+  for(const [k,n] of Object.entries(want)){const f=files.find(x=>x.name==n);if(f)D[k]=parseCSV(await f.text());else miss.push(n)}
+  if(miss.length){$('#msg').textContent='Missing files: '+miss.join(', ');return}
+  $('#egroup').innerHTML=SHOW.filter(g=>D.exp.some(r=>r.group==g)).map(g=>`<option>${g}</option>`).join('');
+  D.pred.forEach(r=>r._d=PD(r.target_time));
+  if(D.pred.some(r=>isNaN(r._d))){$('#msg').textContent='Could not read the dates in test_predictions.csv (column target_time).';return}
+  const mc=new Map();D.pred.forEach(r=>{const k=r._d.getFullYear()*12+r._d.getMonth(),o=mc.get(k)||{d:r._d,n:0};o.n++;mc.set(k,o)});
+  $('#fmonth').innerHTML=[...mc.entries()].sort((a,b)=>a[0]-b[0]).filter(e=>e[1].n>=24).map(e=>`<option value="${e[1].d.getFullYear()}-${e[1].d.getMonth()+1}">${ML[e[1].d.getMonth()]} ${e[1].d.getFullYear()}</option>`).join('')+'<option value="all">Whole test year</option>';
+  $('#msg').textContent=`Loaded ${Object.keys(want).length} files.`;
+  fillDays();ready=true;R[cur]();
+});
+</script>
+</body>
+</html>

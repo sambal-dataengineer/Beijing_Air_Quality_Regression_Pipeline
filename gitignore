@@ -1,0 +1,12 @@
+# Office lock files (e.g. ~$Beijing_AirQuality_Data_Dictionary.xlsx)
+~$*
+.~lock.*
+
+# Jupyter / Python
+.ipynb_checkpoints/
+__pycache__/
+*.pyc
+
+# System files
+.DS_Store
+Thumbs.db

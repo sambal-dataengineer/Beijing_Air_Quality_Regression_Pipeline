@@ -1,0 +1,7 @@
+﻿split,model,accuracy,macro_F1,off_by_2plus
+test,MLP final,0.834,0.805,0.009
+test,linear regression,0.832,0.808,0.011
+test,persistence,0.831,0.802,0.013
+val,MLP final,0.835,0.806,0.009
+val,linear regression,0.832,0.804,0.01
+val,persistence,0.831,0.8,0.011

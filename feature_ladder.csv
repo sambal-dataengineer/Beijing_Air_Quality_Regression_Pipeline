@@ -1,0 +1,21 @@
+﻿model,split,rung,n_features,MAE,RMSE,R2,MAE_hard,RMSE_hard
+MLP,val,L1 raw,11,9.918,20.733,0.941,25.147,45.9
+MLP,test,L1 raw,11,10.449,18.864,0.95,22.757,35.685
+MLP,val,L2 +lags,14,9.621,20.27,0.944,24.23,44.803
+MLP,test,L2 +lags,14,9.996,17.979,0.954,21.877,34.462
+MLP,val,L3 +hour/month,18,9.507,19.935,0.946,23.452,43.801
+MLP,test,L3 +hour/month,18,9.87,17.699,0.956,21.101,33.698
+MLP,val,L4 +wind dir,20,9.483,19.848,0.946,23.243,43.495
+MLP,test,L4 +wind dir,20,9.859,17.683,0.956,21.054,33.728
+MLP,val,L5 +flags (24),24,9.488,19.88,0.946,23.219,43.485
+MLP,test,L5 +flags (24),24,9.944,17.769,0.956,21.177,33.781
+Linear control,val,L1 raw,11,9.946,21.148,0.939,24.074,45.326
+Linear control,test,L1 raw,11,10.356,18.965,0.949,21.512,34.111
+Linear control,val,L2 +lags,14,9.66,20.622,0.942,22.935,43.561
+Linear control,test,L2 +lags,14,10.05,18.249,0.953,20.852,33.336
+Linear control,val,L3 +hour/month,18,9.725,20.535,0.943,22.608,43.28
+Linear control,test,L3 +hour/month,18,10.08,18.176,0.953,20.556,32.983
+Linear control,val,L4 +wind dir,20,9.718,20.543,0.942,22.707,43.332
+Linear control,test,L4 +wind dir,20,10.084,18.185,0.953,20.626,33.012
+Linear control,val,L5 +flags (24),24,9.711,20.534,0.943,22.718,43.313
+Linear control,test,L5 +flags (24),24,10.075,18.167,0.954,20.644,33.016

@@ -1,0 +1,9 @@
+# Python 3.13.9 (Anaconda) was used. Only tensorflow is pinned: it is the version in the author's environment.
+# The other versions were not recorded; run `pip freeze` in your environment to pin them.
+tensorflow==2.21.0
+numpy
+pandas
+scikit-learn
+matplotlib
+joblib
+jupyter

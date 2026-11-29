@@ -1,0 +1,11 @@
+﻿reason,train,val,test
+start: first 24 rows (no lag24),24,0,0
+end: last row (no target hour),0,0,1
+boundary: target in next split,1,1,0
+A: all pollutants missing at t,462,76,99
+B: PM2.5 missing at t,13,90,48
+C: target (t+1) missing,8,11,4
+D: lag1/lag3/lag24 missing,100,114,86
+E: target is an imputed value,89,75,72
+usable,16823,8417,8450
+TOTAL rows,17520,8784,8760

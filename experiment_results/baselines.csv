@@ -1,0 +1,5 @@
+﻿split,model,MAE,RMSE,R2,MAE_hard,RMSE_hard
+val,persistence,10.038,21.554,0.937,24.157,46.029
+val,linear regression,10.138,20.458,0.943,23.462,43.181
+test,persistence,10.43,19.27,0.948,21.339,34.171
+test,linear regression,10.516,18.243,0.953,21.914,33.746
